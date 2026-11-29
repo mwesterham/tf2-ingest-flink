@@ -46,6 +46,8 @@ Unlike Kafka, `flink-connector-nats` doesn't expose per-consumer lag through Fli
 
 - `listing_upserts`: Successful listing upsert operations
 - `listing_upsert_retries`: Listing upsert retry attempts
+- `listing_upserts_skipped_invalid`: Rows dropped before writing because a value would violate a listings constraint (negative/NaN/overflowing metal, negative keys or defindex, missing id/item)
+- `listing_upserts_dropped_sql_error`: Rows dropped after the batch failed with a data error (SQLSTATE class 22/23) and the row still failed on its own. Each drop logs `Dropping listing <id> after SQL error`. Any increase means a new kind of bad input: add it to `invalidReason()`
 - `deleted_listings`: Successful listing delete operations
 - `deleted_listings_retries`: Listing delete retry attempts
 
