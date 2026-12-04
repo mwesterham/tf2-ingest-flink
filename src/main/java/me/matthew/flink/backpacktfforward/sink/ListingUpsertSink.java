@@ -12,6 +12,7 @@ import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.streaming.api.functions.sink.RichSinkFunction;
 
 import java.sql.Array;
+import java.sql.BatchUpdateException;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -231,10 +232,10 @@ public class ListingUpsertSink extends RichSinkFunction<ListingUpdate> {
                 throw ex;
             if (rows.size() == 1) {
                 droppedSqlErrorCounter.inc();
-                // Id and first message line only: pgjdbc's "Detail: Failing row contains (...)"
+                // Id and the server's error line only: pgjdbc's "Detail: Failing row contains (...)"
                 // holds user names and trade-offer URLs.
                 log.warn("Dropping listing {} after SQL error (sqlState={}): {}",
-                        rows.get(0).getPayload().getId(), sqlState(ex), firstLine(ex.getMessage()));
+                        rows.get(0).getPayload().getId(), sqlState(ex), errorLine(ex));
                 return;
             }
             int mid = rows.size() / 2;
@@ -348,6 +349,20 @@ public class ListingUpsertSink extends RichSinkFunction<ListingUpdate> {
     /** Message up to the first line break: drops pgjdbc's "Detail: Failing row contains (...)" payload. */
     static String firstLine(String msg) {
         return msg == null ? null : msg.split("\\R", 2)[0];
+    }
+
+    /**
+     * First line of the database's own error. A pgjdbc BatchUpdateException message starts
+     * with the (multi-line) SQL statement, so the server error is read from its cause.
+     */
+    static String errorLine(SQLException e) {
+        if (e instanceof BatchUpdateException) {
+            if (e.getCause() instanceof SQLException cause)
+                return firstLine(cause.getMessage());
+            if (e.getNextException() != null)
+                return firstLine(e.getNextException().getMessage());
+        }
+        return firstLine(e.getMessage());
     }
 
     /**

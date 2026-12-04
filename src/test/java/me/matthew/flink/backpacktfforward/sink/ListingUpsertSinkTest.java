@@ -296,4 +296,19 @@ public class ListingUpsertSinkTest {
         assertEquals("ERROR: y", ListingUpsertSink.firstLine("ERROR: y\r\n  Detail: Failing row contains (secret)"));
         assertNull(ListingUpsertSink.firstLine(null));
     }
+
+    @Test
+    public void testErrorLineReadsServerErrorFromBatchException() {
+        // pgjdbc's batch message starts with the multi-line SQL; the real error is in the cause
+        var server = new SQLException("ERROR: boom\n  Detail: Failing row contains (secret)", "23502");
+        var causedBy = new BatchUpdateException("Batch entry 0 INSERT INTO listings (\n ...", "23502", new int[0]);
+        causedBy.initCause(server);
+        assertEquals("ERROR: boom", ListingUpsertSink.errorLine(causedBy));
+
+        var chained = new BatchUpdateException("Batch entry 0 INSERT INTO listings (\n ...", "23502", new int[0]);
+        chained.setNextException(server);
+        assertEquals("ERROR: boom", ListingUpsertSink.errorLine(chained));
+
+        assertEquals("ERROR: boom", ListingUpsertSink.errorLine(server));
+    }
 }
