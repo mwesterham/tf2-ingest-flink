@@ -21,6 +21,7 @@ public final class Metrics {
     public static final String LISTING_UPSERTS = "listing_upserts";
     public static final String LISTING_UPSERT_RETRIES = "listing_upsert_retries";
     public static final String LISTING_UPSERTS_SKIPPED_INVALID = "listing_upserts_skipped_invalid";
+    public static final String LISTING_UPSERTS_DROPPED_SQL_ERROR = "listing_upserts_dropped_sql_error";
 
     // Backfill operation metrics
     public static final String BACKFILL_REQUESTS_CONSUMED = "backfill_requests_consumed";
