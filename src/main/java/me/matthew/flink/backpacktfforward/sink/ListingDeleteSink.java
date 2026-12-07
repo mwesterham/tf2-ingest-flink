@@ -7,6 +7,7 @@ import me.matthew.flink.backpacktfforward.metrics.SqlRetryMetrics;
 import me.matthew.flink.backpacktfforward.model.ListingUpdate;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.metrics.Counter;
+import org.apache.flink.metrics.MetricGroup;
 import org.apache.flink.streaming.api.functions.sink.RichSinkFunction;
 
 import java.sql.Connection;
@@ -58,20 +59,20 @@ public class ListingDeleteSink extends RichSinkFunction<ListingUpdate> {
         super.open(parameters);
 
         Class.forName("org.postgresql.Driver");
-        connection = DriverManager.getConnection(jdbcUrl, username, password);
-        connection.setAutoCommit(false);
+        Connection c = DriverManager.getConnection(jdbcUrl, username, password);
+        c.setAutoCommit(false);
+        init(c, getRuntimeContext().getMetricGroup());
+    }
 
+    /** Package-private so tests can inject a connection and metric group without Flink or Postgres. */
+    void init(Connection connection, MetricGroup metrics) throws SQLException {
+        this.connection = connection;
         markDeletedStmt = connection.prepareStatement(MARK_DELETED_SQL);
 
-        deleteCounter = getRuntimeContext()
-                .getMetricGroup()
-                .counter(DELETED_LISTINGS);
-        realTimeWritesCounter = getRuntimeContext().getMetricGroup().counter(REALTIME_WRITES_PROCESSED);
+        deleteCounter = metrics.counter(DELETED_LISTINGS);
+        realTimeWritesCounter = metrics.counter(REALTIME_WRITES_PROCESSED);
 
-        SqlRetryMetrics sqlRetryMetrics = new SqlRetryMetrics(
-                getRuntimeContext().getMetricGroup(),
-                DELETED_LISTINGS_RETRIES
-        );
+        SqlRetryMetrics sqlRetryMetrics = new SqlRetryMetrics(metrics, DELETED_LISTINGS_RETRIES);
         retryPolicy = sqlRetryMetrics.deadlockRetryPolicy(5);
 
         lastFlushTime = System.currentTimeMillis();
@@ -124,11 +125,10 @@ public class ListingDeleteSink extends RichSinkFunction<ListingUpdate> {
 
     @Override
     public void close() throws Exception {
-        flushBatch();
-
-        if (markDeletedStmt != null) markDeletedStmt.close();
-        if (connection != null) connection.close();
-
+        // try-with-resources: closed even if the last flush throws (the task restarts every 30 s on a persistent error)
+        try (Connection c = connection; PreparedStatement s = markDeletedStmt) {
+            flushBatch();
+        }
         super.close();
     }
 }

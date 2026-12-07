@@ -55,8 +55,10 @@ public class NatsMessageParser extends RichFlatMapFunction<String, ListingUpdate
     public void flatMap(String natsMessageValue, Collector<ListingUpdate> out) throws Exception {
         messagesConsumed.inc();
 
+        KafkaMessageWrapper wrapper;
+        List<ListingUpdate> updates;
         try {
-            KafkaMessageWrapper wrapper = objectMapper.readValue(natsMessageValue, KafkaMessageWrapper.class);
+            wrapper = objectMapper.readValue(natsMessageValue, KafkaMessageWrapper.class);
 
             if (wrapper == null) {
                 log.error("Parsed NATS message wrapper is null. Raw message = {}", natsMessageValue);
@@ -71,7 +73,7 @@ public class NatsMessageParser extends RichFlatMapFunction<String, ListingUpdate
             }
 
             String dataJson = objectMapper.writeValueAsString(wrapper.getData());
-            List<ListingUpdate> updates = objectMapper.readValue(dataJson, new TypeReference<List<ListingUpdate>>() {});
+            updates = objectMapper.readValue(dataJson, new TypeReference<List<ListingUpdate>>() {});
 
             if (updates == null) {
                 log.error("Parsed WebSocket data returned null list. Wrapper data = {}, Raw message = {}",
@@ -79,21 +81,22 @@ public class NatsMessageParser extends RichFlatMapFunction<String, ListingUpdate
                 failedParses.inc();
                 return;
             }
-
-            for (ListingUpdate update : updates) {
-                if (update == null) {
-                    log.error("Parsed WebSocket data contains null element. Wrapper data = {}, Raw message = {}",
-                            wrapper.getData(), natsMessageValue);
-                } else {
-                    out.collect(update);
-                }
-            }
-
-            successfulParses.inc();
-
         } catch (Exception e) {
             log.error("Failed to parse NATS message. Error = {}, Raw message = {}", e.getMessage(), natsMessageValue, e);
             failedParses.inc();
+            return;
         }
+
+        // Outside the try: a downstream (sink) failure must fail the task so Flink restarts it.
+        for (ListingUpdate update : updates) {
+            if (update == null) {
+                log.error("Parsed WebSocket data contains null element. Wrapper data = {}, Raw message = {}",
+                        wrapper.getData(), natsMessageValue);
+            } else {
+                out.collect(update);
+            }
+        }
+
+        successfulParses.inc();
     }
 }

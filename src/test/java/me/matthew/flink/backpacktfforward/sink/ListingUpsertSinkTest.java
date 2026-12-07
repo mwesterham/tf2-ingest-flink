@@ -311,4 +311,18 @@ public class ListingUpsertSinkTest {
 
         assertEquals("ERROR: boom", ListingUpsertSink.errorLine(server));
     }
+
+    @Test
+    public void closeReleasesConnectionWhenFlushFails() throws Exception {
+        var jdbc = new FakeJdbc();
+        jdbc.failer = ids -> new SQLException("conn reset", "08006");
+        var sink = sink(jdbc, 10);
+        feed(sink, ids(0, 3));
+
+        Exception thrown = assertThrows(Exception.class, sink::close);
+
+        assertEquals("08006", ListingUpsertSink.asSqlException(thrown).getSQLState());
+        verify(jdbc.stmt).close();
+        verify(jdbc.conn).close();
+    }
 }

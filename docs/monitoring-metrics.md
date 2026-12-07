@@ -7,6 +7,7 @@
 - `nats_messages_consumed`: Total messages consumed from NATS (listings job, `NatsMessageParser`)
 - `nats_messages_parsed_success`: Successfully parsed listing messages
 - `nats_messages_parsed_failed`: Failed listing message parsing attempts
+  - Parse errors only. Database errors in the sinks fail the task, which Flink restarts (watch the restart count).
 - `backfill_messages_consumed`: Total messages consumed from NATS (backfill job, `BackfillMessageParser`) — a separate counter from the listings job's, despite the similar name
 - `backfill_messages_parsed_success`: Successfully parsed backfill request messages
 - `backfill_messages_parsed_failed`: Failed backfill request message parsing attempts
