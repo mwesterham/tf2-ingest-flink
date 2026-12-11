@@ -426,9 +426,10 @@ public class ListingUpsertSink extends RichSinkFunction<ListingUpdate> {
 
     @Override
     public void close() throws Exception {
-        flushBatch();
-        if (stmt != null) stmt.close();
-        if (connection != null) connection.close();
+        // try-with-resources: closed even if the last flush throws (the task restarts every 30 s on a persistent error)
+        try (Connection c = connection; PreparedStatement s = stmt) {
+            flushBatch();
+        }
         super.close();
     }
 }
